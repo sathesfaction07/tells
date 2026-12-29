@@ -12,6 +12,41 @@ The challenge: this data lives across multiple disconnected systems. No single p
 
 ---
 
+## See it work
+
+Three products, and what their history says about them.
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/demo/demo-dark-narrow.svg">
+  <source media="(max-width: 600px)" srcset="docs/demo/demo-light-narrow.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demo/demo-dark-wide.svg">
+  <img src="docs/demo/demo-light-wide.svg" width="860" alt="Tells demo: spotting products that change after they are approved. The same scenes are written out below.">
+</picture>
+
+<details>
+<summary>Read the demo as text</summary>
+
+**1. Approved, then swapped.** Listing one: Approved. Then the pictures changed.
+
+- *What happened:* Two photos replaced with different ones. One added after approval. Approval later taken back.
+- *What Tells says:* Puts the separate records together. 82 out of 100. “2x full swap, 1x post approval add”. **✓ High. Worth investigating.**
+
+**2. An honest update.** Listing two: Approved. Then one picture changed.
+
+- *What happened:* The same photo, a little sharper.
+- *What Tells says:* 3 out of 100. “No suspicious image swaps”. **✓ Low. Left alone.**
+
+**3. Mixed evidence.** Listing three: One picture swapped, and two teams disagree.
+
+- *What happened:* One photo replaced with a different one. One team approved it, another objected.
+- *What Tells says:* 43 out of 100. “1x team conflict” and “1x full swap”. **✓ Medium. Only here can the AI be asked for a second view.**
+
+Each change looks innocent alone. Together they tell a story. The scores come from the real program. The three histories are invented, and no AI was used.
+
+The scores come from the real program: [run it yourself](docs/demo/run.py). The histories are invented. The AI's second view is optional and was not used here.
+
+</details>
+
 ## How It Works
 
 Tells attaches to a running Chrome instance (via CDP) and queries two independent data sources in parallel:
