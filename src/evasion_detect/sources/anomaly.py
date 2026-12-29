@@ -1,97 +1,53 @@
-import logging
 from datetime import datetime
-from statistics import median
-
-import httpx
+from statistics import mean, median
 
 from ..core.scoring import Signal
+from .histories import ACTIVITY
 
-logger = logging.getLogger("evasion_detect")
+SMALLEST_RISE = 3  # going from 1 change a month to 2 is not a burst
 
 
 class AnomalySource:
+    """Whether the latest period had far more changes than usual for this listing."""
+
     name = "anomaly"
 
-    def __init__(self, chrome_port: int = 9222, api_base: str = "http://localhost:8003"):
-        self.api_base = api_base
-        self.timeout = httpx.Timeout(15.0)
+    def __init__(self, histories) -> None:
+        self.histories = histories
 
-    async def gather(self, product_id: str, cutoff: datetime) -> Signal | None:
-        history = await self._fetch_event_history(product_id, cutoff)
-        if not history:
-            return Signal(source=self.name, raw_score=0, count=0, summary="No historical data")
-
+    async def gather(self, product_id: str, cutoff: datetime) -> Signal:
+        history = await self.histories.fetch(ACTIVITY, product_id, cutoff)
         score, summary = self._compute_anomaly_score(history)
-        return Signal(source=self.name, raw_score=score, count=len(history), summary=summary)
-
-    async def _fetch_event_history(self, product_id: str, cutoff: datetime) -> list[dict]:
-        url = f"{self.api_base}/events/{product_id}/history"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.get(url, params={"since": cutoff.isoformat()})
-                resp.raise_for_status()
-                return resp.json().get("history", [])
-        except Exception as e:
-            logger.warning(f"Event history fetch failed for {product_id}: {e}")
-            return []
+        return Signal(source=self.name, raw_score=score, count=int(score >= 50), summary=summary)
 
     def _compute_anomaly_score(self, history: list[dict]) -> tuple[float, str]:
-        """Compute anomaly score using Median Absolute Deviation (MAD).
+        """0 to 100, by how many typical deviations the last period is above the median.
 
-        MAD is chosen over z-score because it is:
-        - Robust to outliers in the baseline
-        - Suitable for small sample sizes
-        - Available via stdlib statistics module
-        - More appropriate for non-normal distributions common in event data
-
-        Returns (score, summary) where score is 0-100.
+        The median is used because one earlier burst would drag an average up and hide the next.
         """
-        if len(history) < 3:
-            return (0.0, "Insufficient baseline (need 3+ periods)")
+        counts = [h["count"] for h in history if isinstance(h.get("count"), (int, float))]
+        if len(counts) < 4:
+            return 0.0, "Insufficient baseline (need 4+ periods)"
 
-        counts = [h.get("count", 0) for h in history]
-        current = counts[-1]
-        baseline = counts[:-1]
+        *baseline, current = counts
+        usual = median(baseline)
+        rise = current - usual
+        if rise == 0:
+            return 0.0, "No deviation from baseline"
+        if rise < SMALLEST_RISE:
+            return 0.0, f"Normal variance (current: {current}, baseline: ~{usual:.0f})"
 
-        # Handle zero-variance case (all baseline values identical)
-        if len(set(baseline)) == 1:
-            if current == baseline[0]:
-                return (0.0, "No deviation from baseline")
-            else:
-                # Current differs from a flat baseline - treat as anomalous
-                deviation_pct = abs(current - baseline[0]) / max(baseline[0], 1) * 100
-                score = min(100.0, deviation_pct)
-                return (score, f"Spike from flat baseline ({baseline[0]} → {current})")
+        # 0.6745 and 0.7979 make each of these comparable to a standard deviation.
+        mad = median(abs(c - usual) for c in baseline)
+        spread = mad / 0.6745 if mad else mean(abs(c - usual) for c in baseline) / 0.7979
+        if not spread:
+            score = min(100.0, rise / max(usual, 1) * 100)
+            return score, f"Spike from a flat baseline ({usual:.0f} → {current})"
 
-        # Compute MAD
-        baseline_median = median(baseline)
-        absolute_deviations = [abs(x - baseline_median) for x in baseline]
-        mad = median(absolute_deviations)
-
-        # Avoid division by zero when MAD is zero
-        if mad == 0:
-            # All baseline points equal median but there's variance
-            # (shouldn't happen, but defensive)
-            deviation = abs(current - baseline_median)
-            score = min(100.0, deviation * 10)
-            return (
-                score,
-                f"Current: {current}, baseline median: {baseline_median:.0f}",
-            )
-
-        # Modified z-score = 0.6745 * (x - median) / MAD
-        # Using constant approximation for normal distribution
-        modified_z = 0.6745 * abs(current - baseline_median) / mad
-
-        # Map modified z-score to 0-100 scale
-        # Values > 3.5 are commonly considered anomalies (very significant)
-        score = min(100.0, (modified_z / 3.5) * 100)
-
-        if modified_z > 3.5:
-            summary = f"Significant spike ({current} vs baseline ~{baseline_median:.0f})"
-        elif modified_z > 2.0:
-            summary = f"Moderate deviation ({current} vs baseline ~{baseline_median:.0f})"
-        else:
-            summary = f"Normal variance (current: {current}, baseline: ~{baseline_median:.0f})"
-
-        return (score, summary)
+        z = rise / spread
+        score = min(100.0, z / 3.5 * 100)  # 3.5 is the usual cut-off for "unusual"
+        if z > 3.5:
+            return score, f"Significant spike ({current} vs baseline ~{usual:.0f})"
+        if z > 2.0:
+            return score, f"Moderate deviation ({current} vs baseline ~{usual:.0f})"
+        return score, f"Normal variance (current: {current}, baseline: ~{usual:.0f})"

@@ -17,7 +17,7 @@ jobs:
           cache: pip
       - run: pip install -e ".[dev]"
       - run: ruff check src/ tests/
-      - run: pytest tests/unit/ -v --cov=src --cov-report=xml --cov-fail-under=60
+      - run: pytest tests/unit/ -v --cov=src --cov-report=xml --cov-fail-under=85
 
   test-windows:
     # The Linux job runs the full suite plus this project's own checks. This job runs the

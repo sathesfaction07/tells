@@ -1,77 +1,55 @@
-import logging
 from datetime import datetime
 
-import httpx
-
 from ..core.scoring import Signal
+from .annotations import summarise
+from .histories import IMAGES, HistoryError
 
-logger = logging.getLogger("evasion_detect")
+POINTS = {"full_swap": 30, "post_approval_add": 25, "primary_swap": 20, "unmeasured_swap": 10}
+DIFFERENT_PICTURE = 0.3
+SAME_PICTURE = 0.8  # retouched, sharper or cropped
 
 
 class ImageSource:
-    name = "images"
+    """Changes to the listing's pictures. "similarity" runs from 0 (unrelated) to 1 (the same)."""
 
-    def __init__(self, chrome_port: int = 9222, api_base: str = "http://localhost:8002"):
-        self.api_base = api_base
-        self.timeout = httpx.Timeout(15.0)
+    name = IMAGES
 
-    async def gather(self, product_id: str, cutoff: datetime) -> Signal | None:
-        changes = await self._fetch_image_changes(product_id, cutoff)
-        if not changes:
-            return Signal(source=self.name, raw_score=0, count=0, summary="No image changes")
+    def __init__(self, histories) -> None:
+        self.histories = histories
 
+    async def gather(self, product_id: str, cutoff: datetime) -> Signal:
+        changes = await self.histories.fetch(self.name, product_id, cutoff)
         suspicious = self._find_suspicious_changes(changes)
-        if not suspicious:
-            return Signal(
-                source=self.name, raw_score=0, count=0, summary="No suspicious image swaps"
-            )
-
-        score = self._score_changes(suspicious)
-        summary = self._build_summary(suspicious)
-
-        return Signal(source=self.name, raw_score=score, count=len(suspicious), summary=summary)
-
-    async def _fetch_image_changes(self, product_id: str, cutoff: datetime) -> list[dict]:
-        url = f"{self.api_base}/images/{product_id}/changes"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.get(url, params={"since": cutoff.isoformat()})
-                resp.raise_for_status()
-                return resp.json().get("changes", [])
-        except Exception as e:
-            logger.warning(f"Image change fetch failed for {product_id}: {e}")
-            return []
+        summary = summarise(suspicious) if suspicious else "No suspicious image swaps"
+        if not changes:
+            summary = "No image changes"
+        return Signal(
+            source=self.name,
+            raw_score=self._score_changes(suspicious),
+            count=len(suspicious),
+            summary=summary,
+            events=suspicious,
+        )
 
     def _find_suspicious_changes(self, changes: list[dict]) -> list[dict]:
-        suspicious = []
-        for change in changes:
-            # Complete image swap (different image, same slot)
-            if change.get("type") == "replaced" and change.get("similarity", 1.0) < 0.3:
-                suspicious.append({**change, "pattern": "full_swap"})
-            # Image added shortly after approval
-            elif change.get("type") == "added" and change.get("post_approval"):
-                suspicious.append({**change, "pattern": "post_approval_add"})
-            # Primary image changed (slot 0)
-            elif change.get("type") == "replaced" and change.get("slot") == 0:
-                suspicious.append({**change, "pattern": "primary_swap"})
+        found = [{**c, "pattern": self._pattern(c)} for c in changes]
+        return [c for c in found if c["pattern"]]
 
-        return suspicious
+    def _pattern(self, change: dict) -> str | None:
+        if change.get("type") == "added":
+            return "post_approval_add" if change.get("post_approval") is True else None
+        if change.get("type") != "replaced":
+            return None
+        similarity = change.get("similarity")
+        if similarity is None:
+            return "unmeasured_swap"  # nobody compared them, so don't call it harmless
+        if isinstance(similarity, bool) or not isinstance(similarity, (int, float)):
+            raise HistoryError(f"similarity {str(similarity)[:40]!r} is not a number")
+        if similarity < DIFFERENT_PICTURE:
+            return "full_swap"
+        if change.get("slot") == 0 and similarity < SAME_PICTURE:
+            return "primary_swap"
+        return None
 
     def _score_changes(self, suspicious: list[dict]) -> float:
-        score = 0.0
-        for s in suspicious:
-            if s["pattern"] == "full_swap":
-                score += 30
-            elif s["pattern"] == "post_approval_add":
-                score += 25
-            elif s["pattern"] == "primary_swap":
-                score += 20
-        return min(100.0, score)
-
-    def _build_summary(self, suspicious: list[dict]) -> str:
-        patterns = {}
-        for s in suspicious:
-            p = s["pattern"]
-            patterns[p] = patterns.get(p, 0) + 1
-        parts = [f"{count}x {pattern.replace('_', ' ')}" for pattern, count in patterns.items()]
-        return ", ".join(parts)
+        return float(min(100, sum(POINTS[s["pattern"]] for s in suspicious)))

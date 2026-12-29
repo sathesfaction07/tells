@@ -1,84 +1,64 @@
-import logging
+from collections import Counter
 from datetime import datetime
 
-import httpx
-
 from ..core.scoring import Signal
+from .histories import ANNOTATIONS
 
-logger = logging.getLogger("evasion_detect")
+POINTS = {"approval_reversal": 50, "team_conflict": 30, "restriction_override": 25}
 
 
 class AnnotationSource:
-    name = "annotations"
+    """Decisions people made about the listing: approved, restricted, and so on."""
 
-    def __init__(self, chrome_port: int = 9222, api_base: str = "http://localhost:8001"):
-        self.api_base = api_base
-        self.timeout = httpx.Timeout(15.0)
+    name = ANNOTATIONS
 
-    async def gather(self, product_id: str, cutoff: datetime) -> Signal | None:
-        transitions = await self._fetch_transitions(product_id, cutoff)
-        if not transitions:
-            return Signal(source=self.name, raw_score=0, count=0, summary="No annotation history")
+    def __init__(self, histories) -> None:
+        self.histories = histories
 
+    async def gather(self, product_id: str, cutoff: datetime) -> Signal:
+        transitions = await self.histories.fetch(self.name, product_id, cutoff)
         suspicious = self._find_suspicious_transitions(transitions)
-        if not suspicious:
-            return Signal(
-                source=self.name, raw_score=0, count=0, summary="No suspicious transitions"
-            )
+        summary = self._build_summary(suspicious) if suspicious else "No suspicious transitions"
+        if not transitions:
+            summary = "No annotation history"
+        return Signal(
+            source=self.name,
+            raw_score=self._score_transitions(suspicious),
+            count=len(suspicious),
+            summary=summary,
+            events=[{**t, "pattern": t.get("pattern")} for t in self._marked(transitions)],
+        )
 
-        score = self._score_transitions(suspicious, len(transitions))
-        summary = self._build_summary(suspicious)
-
-        return Signal(source=self.name, raw_score=score, count=len(suspicious), summary=summary)
-
-    async def _fetch_transitions(self, product_id: str, cutoff: datetime) -> list[dict]:
-        url = f"{self.api_base}/annotations/{product_id}/history"
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.get(url, params={"since": cutoff.isoformat()})
-                resp.raise_for_status()
-                return resp.json().get("transitions", [])
-        except Exception as e:
-            logger.warning(f"Annotation fetch failed for {product_id}: {e}")
-            return []
+    def _marked(self, transitions: list[dict]) -> list[dict]:
+        """Every transition, with a pattern on the ones that count as evidence."""
+        marked, overrides = [], 0
+        for t in transitions:
+            move = (str(t.get("from_status")).lower(), str(t.get("to_status")).lower())
+            t = {**t, "from_status": move[0], "to_status": move[1]}
+            if move == ("approved", "restricted"):
+                t["pattern"] = "approval_reversal"
+            elif move == ("restricted", "approved"):
+                # Once is a mistake being put right. Again and again is a pattern.
+                overrides += 1
+                if overrides > 1:
+                    t["pattern"] = "restriction_override"
+            elif t.get("conflict") is True:
+                t["pattern"] = "team_conflict"
+            marked.append(t)
+        return marked
 
     def _find_suspicious_transitions(self, transitions: list[dict]) -> list[dict]:
-        suspicious = []
-        for t in transitions:
-            from_status = t.get("from_status", "")
-            to_status = t.get("to_status", "")
+        return [t for t in self._marked(transitions) if t.get("pattern")]
 
-            # Approved → Restricted within a short window = potential gaming
-            if from_status == "approved" and to_status == "restricted":
-                suspicious.append({**t, "pattern": "approval_reversal"})
-            # Restricted → Approved repeatedly = potential re-submission gaming
-            elif from_status == "restricted" and to_status == "approved":
-                suspicious.append({**t, "pattern": "restriction_override"})
-            # Multiple team conflicts (team A says yes, team B says no)
-            elif t.get("conflict"):
-                suspicious.append({**t, "pattern": "team_conflict"})
-
-        return suspicious
-
-    def _score_transitions(self, suspicious: list[dict], total: int) -> float:
-        if total == 0:
-            return 0.0
-
-        base_score = min(100.0, (len(suspicious) / max(total, 1)) * 200)
-
-        reversal_count = sum(1 for s in suspicious if s["pattern"] == "approval_reversal")
-        conflict_count = sum(1 for s in suspicious if s["pattern"] == "team_conflict")
-
-        # Reversals are stronger signals than overrides
-        base_score += reversal_count * 15
-        base_score += conflict_count * 10
-
-        return min(100.0, base_score)
+    def _score_transitions(self, suspicious: list[dict]) -> float:
+        # Points for each pattern, never a share of all events: otherwise a long, busy history
+        # would hide the one move that matters.
+        return float(min(100, sum(POINTS[s["pattern"]] for s in suspicious)))
 
     def _build_summary(self, suspicious: list[dict]) -> str:
-        patterns = {}
-        for s in suspicious:
-            p = s["pattern"]
-            patterns[p] = patterns.get(p, 0) + 1
-        parts = [f"{count}x {pattern.replace('_', ' ')}" for pattern, count in patterns.items()]
-        return ", ".join(parts)
+        return summarise(suspicious)
+
+
+def summarise(suspicious: list[dict]) -> str:
+    found = Counter(s["pattern"] for s in suspicious)
+    return ", ".join(f"{n}x {pattern.replace('_', ' ')}" for pattern, n in found.items())

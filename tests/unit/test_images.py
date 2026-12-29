@@ -1,9 +1,12 @@
+import pytest
+
+from evasion_detect.sources.histories import HistoryError
 from evasion_detect.sources.images import ImageSource
 
 
 class TestImagePatterns:
     def setup_method(self):
-        self.source = ImageSource()
+        self.source = ImageSource(None)
 
     def test_detects_full_swap(self):
         changes = [{"type": "replaced", "similarity": 0.1, "slot": 1}]
@@ -49,3 +52,16 @@ class TestImagePatterns:
     def test_score_capped_at_100(self):
         many = [{"pattern": "full_swap"}] * 10
         assert self.source._score_changes(many) == 100.0
+
+    def test_a_sharper_main_photo_is_not_a_swap(self):
+        assert self.source._find_suspicious_changes(
+            [{"type": "replaced", "similarity": 0.94, "slot": 0}]
+        ) == []
+
+    def test_a_replacement_nobody_measured_is_not_called_harmless(self):
+        found = self.source._find_suspicious_changes([{"type": "replaced", "slot": 3}])
+        assert found[0]["pattern"] == "unmeasured_swap"
+
+    def test_a_similarity_that_is_not_a_number_is_refused(self):
+        with pytest.raises(HistoryError):
+            self.source._find_suspicious_changes([{"type": "replaced", "similarity": "low"}])

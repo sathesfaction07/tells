@@ -2,130 +2,189 @@ import asyncio
 import csv
 import json
 import logging
+import sys
 from pathlib import Path
 
 import click
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from .core.analyzer import EvasionAnalyzer
 from .core.brief import generate_brief
+from .core.reasoning import LLMReasoner
+from .core.scoring import INCOMPLETE
+from .sources.cdp import ChromeFetcher
+from .sources.histories import (
+    ACTIVITY,
+    ANNOTATIONS,
+    IMAGES,
+    FileHistories,
+    HistoryError,
+    WebHistories,
+)
 
-console = Console()
+SAMPLES = Path(__file__).parent / "data" / "sample_histories.json"
+STYLES = {"HIGH": "bold red", "MEDIUM": "yellow", INCOMPLETE: "magenta", "LOW": "green"}
 
 
 @click.command()
-@click.argument("input_path", type=click.Path(exists=True))
-@click.option("--chrome-port", default=9222, help="Chrome remote debugging port")
-@click.option("--days", default=364, help="Analysis window in days")
-@click.option(
-    "--output",
-    "output_dir",
-    default=None,
-    type=click.Path(),
-    help="Output directory for results and briefs",
-)
-@click.option(
-    "--llm/--no-llm",
-    "llm_reasoning",
-    default=False,
-    help="Use LLM to reason about MEDIUM-confidence cases",
-)
-@click.option(
-    "--brief/--no-brief", default=False, help="Generate markdown investigation brief per product"
-)
+@click.argument("products", required=False)
+@click.option("--sample", is_flag=True, help="Try it on the invented products that come with it.")
+@click.option("--data", type=click.Path(exists=True, dir_okay=False), help="Histories in a file.")
+@click.option("--annotations-url", envvar="TELLS_ANNOTATIONS_URL", help="Approval history system.")
+@click.option("--images-url", envvar="TELLS_IMAGES_URL", help="Picture history system.")
+@click.option("--activity-url", envvar="TELLS_ACTIVITY_URL", help="Activity counts (optional).")
+@click.option("--chrome", is_flag=True, help="Ask those systems through your signed-in Chrome.")
+@click.option("--chrome-port", default=9222, show_default=True)
+@click.option("--days", default=364, show_default=True, type=click.IntRange(1), help="How far back.")
+@click.option("--output", "output_dir", type=click.Path(), help="Folder for results.json.")
+@click.option("--brief", is_flag=True, help="Also write one report for each product (--output).")
+@click.option("--llm", is_flag=True, help="Ask Claude on Amazon Bedrock about MEDIUM cases. Paid.")
 @click.option("--verbose", is_flag=True)
 def main(
-    input_path: str,
+    products: str | None,
+    sample: bool,
+    data: str | None,
+    annotations_url: str | None,
+    images_url: str | None,
+    activity_url: str | None,
+    chrome: bool,
     chrome_port: int,
     days: int,
     output_dir: str | None,
-    llm_reasoning: bool,
     brief: bool,
+    llm: bool,
     verbose: bool,
-):
-    logging.basicConfig(
-        level=logging.DEBUG if verbose else logging.INFO,
-        format='{"time":"%(asctime)s","level":"%(levelname)s","msg":"%(message)s"}',
-        datefmt="%Y-%m-%dT%H:%M:%S",
-    )
+) -> None:
+    """Look for listings that were changed after they were approved.
 
-    product_ids = _load_input(Path(input_path))
+    PRODUCTS is one product ID, a CSV file with a product_id column, or a text file with one ID on
+    each line. It can be left out with --sample or --data to check every product there.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):  # Windows consoles can't print every character
+            stream.reconfigure(errors="replace")
+    logging.basicConfig(level=logging.INFO if verbose else logging.ERROR)
+    if brief and not output_dir:
+        raise click.UsageError("--brief needs --output, the folder to write the reports to")
+
+    get = None
+    try:
+        if sample or data:
+            histories: FileHistories | WebHistories = FileHistories(
+                SAMPLES if sample else Path(str(data))
+            )
+        elif annotations_url and images_url:
+            get = ChromeFetcher(chrome_port) if chrome else None
+            histories = WebHistories(
+                {ANNOTATIONS: annotations_url, IMAGES: images_url, ACTIVITY: activity_url or ""},
+                get,
+            )
+        else:
+            raise click.UsageError(
+                "Say where the histories are: --sample, --data FILE, or both --annotations-url "
+                "and --images-url"
+            )
+        if products:
+            product_ids = load_products(products)
+        elif isinstance(histories, FileHistories):
+            product_ids = list(histories.products)
+        else:
+            raise click.UsageError("Say which products to check")
+    except HistoryError as e:
+        raise click.ClickException(str(e)) from e
     if not product_ids:
-        console.print("[red]No product IDs found in input[/red]")
-        return
+        raise click.ClickException("No product IDs found in the input")
 
-    results = asyncio.run(_run(product_ids, chrome_port, days, llm_reasoning))
-
-    _print_summary(results)
+    reasoner = make_reasoner() if llm else None
+    results = asyncio.run(run(histories, product_ids, days, reasoner, get))
+    print_summary(results)
 
     if output_dir:
         out = Path(output_dir)
         out.mkdir(parents=True, exist_ok=True)
-        with open(out / "results.json", "w", encoding="utf-8") as f:
-            json.dump(results, f, indent=2, default=str)
-        console.print(f"\n[dim]Results: {out / 'results.json'}[/dim]")
-
+        text = json.dumps(results, indent=2, ensure_ascii=False)
+        (out / "results.json").write_text(text, encoding="utf-8")
+        click.echo(f"\nResults: {out / 'results.json'}")
         if brief:
             for r in results:
                 generate_brief(r, out / "briefs")
-            console.print(f"[dim]Briefs: {out / 'briefs/'}[/dim]")
+            click.echo(f"Briefs: {out / 'briefs'}")
+
+    if all(r["sources_responded"] == 0 for r in results):
+        raise click.ClickException("None of the products could be checked")
 
 
-async def _run(
-    product_ids: list[str], chrome_port: int, days: int, llm_reasoning: bool
-) -> list[dict]:
-    analyzer = EvasionAnalyzer(
-        chrome_port=chrome_port, analysis_days=days, llm_reasoning=llm_reasoning
-    )
-    return await analyzer.analyze_batch(product_ids)
+def make_reasoner() -> LLMReasoner:
+    try:
+        return LLMReasoner()
+    except ImportError as e:
+        raise click.ClickException('--llm needs one more package: pip install -e ".[ai]"') from e
 
 
-def _load_input(path: Path) -> list[str]:
-    if path.suffix == ".csv":
-        with open(path, encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            return [
-                row.get("product_id") or row.get("id") or row.get("sku")
-                for row in reader
-                if any(row.values())
-            ]
-
-    text = path.read_text(encoding="utf-8").strip()
-    if "\n" in text:
-        return [line.strip() for line in text.splitlines() if line.strip()]
-    return [text]
+async def run(histories, product_ids, days, reasoner, get) -> list[dict]:
+    try:
+        analyzer = EvasionAnalyzer(histories, analysis_days=days, reasoner=reasoner)
+        return await analyzer.analyze_batch(product_ids)
+    finally:
+        if get:
+            await get.close()
 
 
-def _print_summary(results: list[dict]) -> None:
+def load_products(given: str) -> list[str]:
+    path = Path(given)
+    if not path.is_file():
+        if path.suffix.lower() in (".csv", ".txt"):
+            raise click.ClickException(f"There is no file called {given}")
+        return [given]
+
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")  # what Excel writes on Windows
+    if path.suffix.lower() == ".csv":
+        first = text.split("\n", 1)[0]
+        delimiter = ";" if first.count(";") > first.count(",") else ","
+        rows = list(csv.DictReader(text.splitlines(), delimiter=delimiter))
+        names = {(name or "").strip().lower(): name for name in (rows[0] if rows else {})}
+        column = next((names[n] for n in ("product_id", "id", "sku") if n in names), None)
+        if rows and column is None:
+            raise click.ClickException("The CSV file needs a column named product_id, id or sku")
+        found = [(row.get(column) or "").strip() for row in rows]
+    else:
+        found = [line.strip() for line in text.splitlines()]
+    return list(dict.fromkeys(p for p in found if p))  # each product once
+
+
+def print_summary(results: list[dict]) -> None:
+    console = Console()
     table = Table(title="Evasion Analysis Results")
     table.add_column("Product", style="cyan")
     table.add_column("Score", justify="right")
     table.add_column("Level")
-    table.add_column("Signals")
-    table.add_column("LLM", style="dim")
+    table.add_column("What was found")
+    if any(r["llm_reasoning"] for r in results):
+        table.add_column("AI")
 
     for r in results:
-        level_style = {"HIGH": "bold red", "MEDIUM": "yellow", "LOW": "green"}.get(r["level"], "")
-        signal_summary = ", ".join(f"{s['source']}:{s['score']:.0f}" for s in r.get("signals", []))
-        llm_verdict = (
-            r.get("llm_reasoning", {}).get("verdict", "-") if r.get("llm_reasoning") else "-"
-        )
-        table.add_row(
-            r["product_id"],
-            f"{r['confidence']:.1f}",
-            f"[{level_style}]{r['level']}[/{level_style}]",
-            signal_summary,
-            llm_verdict,
-        )
-
+        found = [s["summary"] for s in r["signals"] if s["score"] > 0]
+        found += [r["timing"]] if r["timing"] else []
+        found += [f"{name} not read: {why}" for name, why in r["sources_failed"].items()]
+        row = [
+            escape(r["product_id"]),
+            f"{r['confidence']:.0f}",
+            f"[{STYLES[r['level']]}]{r['level']}[/]",
+            escape("; ".join(found) or "nothing suspicious"),
+        ]
+        if len(table.columns) > 4:
+            row.append(escape((r["llm_reasoning"] or {}).get("verdict", "-")))
+        table.add_row(*row)
     console.print(table)
 
-    high = sum(1 for r in results if r["level"] == "HIGH")
-    med = sum(1 for r in results if r["level"] == "MEDIUM")
-    console.print(
-        f"\n[bold]{len(results)} analyzed[/bold] — [red]{high} HIGH[/red], [yellow]{med} MEDIUM[/yellow], [green]{len(results) - high - med} LOW[/green]"
-    )
+    counts = [f"{sum(r['level'] == level for r in results)} {level}" for level in STYLES]
+    console.print(f"\n{len(results)} analyzed: {', '.join(counts)}", highlight=False)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ from evasion_detect.sources.anomaly import AnomalySource
 
 class TestAnomalyDetection:
     def setup_method(self):
-        self.source = AnomalySource()
+        self.source = AnomalySource(None)
 
     def test_flat_series_scores_low(self):
         history = [
@@ -93,20 +93,26 @@ class TestAnomalyDetection:
             {},  # Missing count
             {"count": 12},
             {"count": 11},
+            {"count": 11},
         ]
         score, summary = self.source._compute_anomaly_score(history)
-        # Should not crash, treats missing as 0
-        assert score >= 0.0
+        # Left out, not read as 0: a gap in the record is not a quiet month
+        assert "No deviation" in summary
 
-    def test_downward_spike_detected(self):
-        history = [
-            {"count": 50},
-            {"count": 48},
-            {"count": 51},
-            {"count": 10},  # Sudden drop
-        ]
-        score, summary = self.source._compute_anomaly_score(history)
-        assert score > 50.0
+    def test_a_quiet_period_is_not_suspicious(self):
+        history = [{"count": n} for n in (50, 48, 51, 10)]
+        assert self.source._compute_anomaly_score(history)[0] == 0.0
+
+    def test_one_extra_change_is_not_a_burst(self):
+        history = [{"count": n} for n in (1, 1, 1, 2)]
+        assert self.source._compute_anomaly_score(history)[0] == 0.0
+
+    def test_a_mostly_flat_baseline_is_judged_by_its_own_size(self):
+        """The median deviation is 0 here; 5 more used to score the same on any baseline."""
+        small = [{"count": n} for n in (10, 10, 10, 12, 15)]
+        large = [{"count": n} for n in (1000, 1000, 1000, 1200, 1005)]
+        assert self.source._compute_anomaly_score(small)[0] > 70
+        assert self.source._compute_anomaly_score(large)[0] < 5
 
     def test_score_capped_at_100(self):
         history = [

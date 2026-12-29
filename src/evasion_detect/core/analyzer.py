@@ -4,77 +4,107 @@ from datetime import datetime, timedelta, timezone
 
 from ..sources.annotations import AnnotationSource
 from ..sources.anomaly import AnomalySource
+from ..sources.histories import ACTIVITY, HistoryError
 from ..sources.images import ImageSource
 from .reasoning import LLMReasoner
-from .scoring import Signal, classify_confidence, compute_confidence
+from .scoring import INCOMPLETE, WEIGHTS, Signal, classify_confidence, compute_confidence
+from .timing import score_timing
 
 logger = logging.getLogger("evasion_detect")
+
+AT_ONCE = 5
+LEVELS = ("HIGH", "MEDIUM", INCOMPLETE, "LOW")  # the order to work through them
 
 
 class EvasionAnalyzer:
     def __init__(
-        self,
-        chrome_port: int = 9222,
-        analysis_days: int = 364,
-        llm_reasoning: bool = False,
-        aws_region: str = "us-east-1",
-    ):
-        self.chrome_port = chrome_port
+        self, histories, analysis_days: int = 364, reasoner: LLMReasoner | None = None
+    ) -> None:
+        self.analysis_days = analysis_days
         self.cutoff = datetime.now(timezone.utc) - timedelta(days=analysis_days)
-        self.sources = [
-            AnnotationSource(chrome_port=chrome_port),
-            ImageSource(chrome_port=chrome_port),
-
-            AnomalySource(chrome_port=chrome_port),
-        ]
-        self.reasoner = LLMReasoner(region=aws_region) if llm_reasoning else None
+        self.sources = [AnnotationSource(histories), ImageSource(histories)]
+        if ACTIVITY in histories.kinds:
+            self.sources.append(AnomalySource(histories))
+        self.reasoner = reasoner
 
     async def analyze(self, product_id: str) -> dict:
-        logger.info(f"Starting analysis for {product_id} (cutoff: {self.cutoff.date()})")
-
-        tasks = [source.gather(product_id, self.cutoff) for source in self.sources]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
+        results = await asyncio.gather(
+            *(source.gather(product_id, self.cutoff) for source in self.sources),
+            return_exceptions=True,
+        )
         signals: list[Signal] = []
-        for source, result in zip(self.sources, results):
-            if isinstance(result, Exception):
-                logger.warning(f"Source {source.name} failed: {result}")
-                continue
-            if result:
+        failed: dict[str, str] = {}
+        for source, result in zip(self.sources, results, strict=True):
+            if isinstance(result, HistoryError):
+                failed[source.name] = str(result)
+                logger.warning(f"{product_id}: {source.name} could not be read: {result}")
+            elif isinstance(result, BaseException):
+                raise result  # a fault in this program, not in a source
+            else:
                 signals.append(result)
 
-        confidence = compute_confidence(signals)
-        level = classify_confidence(confidence)
+        events = {s.source: s.events for s in signals}
+        timing_points, timing = score_timing(
+            events.get("annotations", []), events.get("images", [])
+        )
+        confidence = compute_confidence(signals, timing_points)
+        level = classify_confidence(confidence, [name for name in failed if name in WEIGHTS])
+        timeline = build_timeline(events)
 
-        llm_reasoning = None
+        opinion = None
+        level_from_score = level
         if self.reasoner and level == "MEDIUM":
-            logger.info(f"MEDIUM confidence ({confidence:.1f}) — invoking LLM reasoning")
-            llm_reasoning = self.reasoner.reason(product_id, signals, confidence)
-            if llm_reasoning and llm_reasoning.get("verdict") == "EVASIVE":
+            opinion = await asyncio.to_thread(
+                self.reasoner.reason, product_id, signals, confidence, timeline
+            )
+            if opinion and opinion.get("verdict") == "EVASIVE":
                 level = "HIGH"
-            elif llm_reasoning and llm_reasoning.get("verdict") == "LEGITIMATE":
+            # With a source missing, the AI has not seen enough to clear a product either.
+            elif opinion and opinion.get("verdict") == "LEGITIMATE" and not failed:
                 level = "LOW"
-
-        logger.info(f"Analysis complete: {confidence:.1f} ({level})")
 
         return {
             "product_id": product_id,
             "confidence": confidence,
             "level": level,
+            "level_from_score": level_from_score,
             "signals": [
                 {"source": s.source, "score": s.raw_score, "count": s.count, "summary": s.summary}
                 for s in signals
             ],
-            "llm_reasoning": llm_reasoning,
-            "analysis_window_days": (datetime.now(timezone.utc) - self.cutoff).days,
+            "timing": timing,
+            "timing_points": timing_points,
+            "timeline": timeline,
+            "llm_reasoning": opinion,
+            "analysis_window_days": self.analysis_days,
             "sources_queried": len(self.sources),
             "sources_responded": len(signals),
+            "sources_failed": failed,
         }
 
     async def analyze_batch(self, product_ids: list[str]) -> list[dict]:
-        results = []
-        for pid in product_ids:
-            result = await self.analyze(pid)
-            results.append(result)
-        results.sort(key=lambda r: r["confidence"], reverse=True)
-        return results
+        room = asyncio.Semaphore(AT_ONCE)
+
+        async def one(product_id: str) -> dict:
+            async with room:
+                return await self.analyze(product_id)
+
+        results = await asyncio.gather(*(one(p) for p in product_ids))
+        return sorted(results, key=lambda r: (LEVELS.index(r["level"]), -r["confidence"]))
+
+
+def build_timeline(events: dict[str, list[dict]]) -> list[dict]:
+    """Decisions and suspicious picture changes in the order they happened, from both records."""
+    lines = []
+    for t in events.get("annotations", []):
+        if t.get("when"):
+            what = f"{t['from_status']} → {t['to_status']}"
+            if t.get("pattern"):
+                what += f" ({t['pattern'].replace('_', ' ')})"
+            lines.append((t["when"], what))
+    for c in events.get("images", []):
+        if c.get("when"):
+            where = f", picture {c['slot'] + 1}" if isinstance(c.get("slot"), int) else ""
+            lines.append((c["when"], f"{c['pattern'].replace('_', ' ')}{where}"))
+    lines.sort(key=lambda line: line[0])
+    return [{"date": when.date().isoformat(), "what": what} for when, what in lines]

@@ -1,56 +1,66 @@
-import logging
+import hashlib
+import re
 from datetime import datetime, timezone
 from pathlib import Path
-
-logger = logging.getLogger("evasion_detect")
 
 
 def generate_brief(result: dict, output_path: Path | None = None) -> str:
     product_id = result["product_id"]
-    confidence = result["confidence"]
-    level = result["level"]
-    signals = result.get("signals", [])
-    reasoning = result.get("llm_reasoning", {})
+    opinion = result.get("llm_reasoning")
+    failed = result.get("sources_failed") or {}
 
     lines = [
         f"# Investigation Brief: {product_id}",
         f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         "",
-        f"## Verdict: {level} ({confidence:.1f}/100)",
+        f"## Verdict: {result['level']} ({result['confidence']:.1f}/100)",
         "",
     ]
+    if failed:
+        lines.append("**Not everything could be checked, so the score may be too low:**")
+        lines += [f"- {name}: {why}" for name, why in failed.items()] + [""]
 
-    if reasoning:
-        lines.append(f"**LLM Assessment:** {reasoning.get('verdict', 'N/A')}")
-        lines.append(f"> {reasoning.get('reasoning', '')}")
-        if reasoning.get("alternative_explanation"):
-            lines.append("")
-            lines.append(f"**Alternative explanation:** {reasoning['alternative_explanation']}")
-        if reasoning.get("recommended_action"):
-            lines.append("")
-            lines.append(f"**Recommended action:** {reasoning['recommended_action']}")
+    if opinion:
+        lines.append(f"**LLM Assessment:** {opinion.get('verdict', 'N/A')}")
+        lines.append(f"> {opinion.get('error') or opinion.get('reasoning', '')}")
+        for title, key in (
+            ("Alternative explanation", "alternative_explanation"),
+            ("Recommended action", "recommended_action"),
+        ):
+            if opinion.get(key):
+                lines += ["", f"**{title}:** {opinion[key]}"]
+        before = result.get("level_from_score", result["level"])
+        if before != result["level"]:
+            lines += ["", f"The score alone said {before}. The AI moved it to {result['level']}."]
         lines.append("")
 
-    lines.append("## Signal Breakdown")
-    lines.append("")
-    for signal in signals:
-        lines.append(
-            f"### {signal['source'].title()} (score: {signal['score']:.0f}/100, events: {signal['count']})"
-        )
-        lines.append(f"{signal['summary']}")
-        lines.append("")
+    lines += ["## Signal Breakdown", ""]
+    for signal in result.get("signals", []):
+        name = signal["source"].title()
+        lines.append(f"### {name} (score: {signal['score']:.0f}/100, events: {signal['count']})")
+        lines += [signal["summary"], ""]
+    if result.get("timing"):
+        lines += [f"### Timing (+{result['timing_points']:.0f} points)", result["timing"], ""]
+
+    if result.get("timeline"):
+        lines += ["## Timeline", ""]
+        lines += [f"- {e['date']}: {e['what']}" for e in result["timeline"]] + [""]
 
     lines.append("## Metadata")
     lines.append(f"- Analysis window: {result.get('analysis_window_days', 364)} days")
     lines.append(f"- Sources queried: {result.get('sources_queried', 0)}")
     lines.append(f"- Sources responded: {result.get('sources_responded', 0)}")
 
-    brief = "\n".join(lines)
-
+    brief = "\n".join(lines) + "\n"
     if output_path:
         output_path.mkdir(parents=True, exist_ok=True)
-        file_path = output_path / f"brief_{product_id}.md"
-        file_path.write_text(brief, encoding="utf-8")
-        logger.info(f"Brief written to {file_path}")
-
+        (output_path / brief_name(product_id)).write_text(brief, encoding="utf-8")
     return brief
+
+
+def brief_name(product_id: str) -> str:
+    """A safe file name. IDs with other characters get a short code so that two can't collide."""
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", product_id)[:80]
+    if safe != product_id:
+        safe += "-" + hashlib.sha256(product_id.encode()).hexdigest()[:8]
+    return f"brief_{safe}.md"

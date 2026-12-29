@@ -1,0 +1,327 @@
+{
+  "about": "Invented listings, each with what a careful investigator would want: 'look' means MEDIUM or HIGH, 'leave' means LOW. The points were settled on 'practice'; 'held_back' was written afterwards and scored once.",
+  "practice": {
+    "swap a week after approval, then restricted": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 60, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 30, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 53, "type": "replaced", "similarity": 0.05, "slot": 0},
+        {"days_ago": 53, "type": "replaced", "similarity": 0.1, "slot": 1}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "swap hidden in a busy history": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 200, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 199, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 198, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 197, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 196, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 195, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 194, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 193, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 192, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 191, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 190, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 189, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 188, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 187, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 186, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 185, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 184, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 183, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 182, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 181, "from_status": "approved", "to_status": "approved"},
+        {"days_ago": 60, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 30, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 53, "type": "replaced", "similarity": 0.05, "slot": 0},
+        {"days_ago": 53, "type": "replaced", "similarity": 0.1, "slot": 1}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "every picture replaced after approval": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 50, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 45, "type": "replaced", "similarity": 0.05, "slot": 0},
+        {"days_ago": 45, "type": "replaced", "similarity": 0.05, "slot": 1},
+        {"days_ago": 45, "type": "replaced", "similarity": 0.05, "slot": 2},
+        {"days_ago": 45, "type": "replaced", "similarity": 0.05, "slot": 3},
+        {"days_ago": 45, "type": "replaced", "similarity": 0.05, "slot": 4}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 12}]
+    },
+    "approved and restricted again and again": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 200, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 150, "from_status": "approved", "to_status": "restricted"},
+        {"days_ago": 140, "from_status": "restricted", "to_status": "approved"},
+        {"days_ago": 100, "from_status": "approved", "to_status": "restricted"},
+        {"days_ago": 90, "from_status": "restricted", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 135, "type": "replaced", "similarity": 0.2, "slot": 0}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "main photo swapped, teams disagree": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 50, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 20, "from_status": "approved", "to_status": "approved", "conflict": true}
+      ],
+      "changes": [
+        {"days_ago": 45, "type": "replaced", "similarity": 0.1, "slot": 0}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "new pictures slipped in after approval, then restricted": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 50, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 20, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 45, "type": "added", "slot": 3, "post_approval": true},
+        {"days_ago": 45, "type": "added", "slot": 4, "post_approval": true}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "sharper photos": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 50, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 20, "type": "replaced", "similarity": 0.95, "slot": 0},
+        {"days_ago": 20, "type": "replaced", "similarity": 0.9, "slot": 1}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "restricted by mistake, put right": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 50, "from_status": "pending", "to_status": "restricted"},
+        {"days_ago": 48, "from_status": "restricted", "to_status": "approved"}
+      ],
+      "changes": [],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "pictures replaced while still waiting for review": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 50, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 60, "type": "replaced", "similarity": 0.1, "slot": 0},
+        {"days_ago": 60, "type": "replaced", "similarity": 0.1, "slot": 1}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "restricted, pictures never touched": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 80, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 20, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "one side photo replaced much later": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 300, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 20, "type": "replaced", "similarity": 0.2, "slot": 4}
+      ],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 3}]
+    },
+    "busy month, same pictures": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 300, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [],
+      "history": [{"count": 3}, {"count": 4}, {"count": 3}, {"count": 30}]
+    }
+  },
+  "held_back": {
+    "two swaps in the first days, restricted two months on": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 120, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 62, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 118, "type": "replaced", "similarity": 0.02, "slot": 0},
+        {"days_ago": 117, "type": "replaced", "similarity": 0.15, "slot": 2}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 2}, {"count": 1}]
+    },
+    "swap, taken back, approved again, swapped again": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 200, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 180, "from_status": "approved", "to_status": "restricted"},
+        {"days_ago": 170, "from_status": "restricted", "to_status": "approved"},
+        {"days_ago": 150, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 195, "type": "replaced", "similarity": 0.1, "slot": 0},
+        {"days_ago": 165, "type": "replaced", "similarity": 0.1, "slot": 0}
+      ],
+      "history": [{"count": 2}, {"count": 2}, {"count": 2}, {"count": 2}]
+    },
+    "one full swap of the main photo, restricted next week": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 40, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 30, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 36, "type": "replaced", "similarity": 0.04, "slot": 0}
+      ],
+      "history": [{"count": 2}, {"count": 3}, {"count": 2}, {"count": 2}]
+    },
+    "slow burner: approved, swapped six months later, restricted": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 300, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 100, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 115, "type": "replaced", "similarity": 0.05, "slot": 0},
+        {"days_ago": 115, "type": "replaced", "similarity": 0.08, "slot": 1}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 1}]
+    },
+    "four pictures added straight after approval": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 30, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 28, "type": "added", "slot": 3, "post_approval": true},
+        {"days_ago": 28, "type": "added", "slot": 4, "post_approval": true},
+        {"days_ago": 28, "type": "added", "slot": 5, "post_approval": true},
+        {"days_ago": 28, "type": "added", "slot": 6, "post_approval": true}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 5}]
+    },
+    "swapped pictures nobody measured, then restricted": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 60, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 35, "from_status": "approved", "to_status": "restricted"}
+      ],
+      "changes": [
+        {"days_ago": 50, "type": "replaced", "slot": 0},
+        {"days_ago": 50, "type": "replaced", "slot": 1},
+        {"days_ago": 50, "type": "replaced", "slot": 2}
+      ],
+      "history": [{"count": 1}, {"count": 2}, {"count": 1}, {"count": 1}]
+    },
+    "teams disagree twice and the main photo changed": {
+      "want": "look",
+      "transitions": [
+        {"days_ago": 90, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 60, "from_status": "approved", "to_status": "approved", "conflict": true},
+        {"days_ago": 40, "from_status": "approved", "to_status": "approved", "conflict": true}
+      ],
+      "changes": [
+        {"days_ago": 80, "type": "replaced", "similarity": 0.5, "slot": 0}
+      ],
+      "history": [{"count": 1}, {"count": 2}, {"count": 1}, {"count": 2}]
+    },
+    "rebrand: all six photos new, long after approval": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 340, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 30, "type": "replaced", "similarity": 0.2, "slot": 0},
+        {"days_ago": 30, "type": "replaced", "similarity": 0.2, "slot": 1},
+        {"days_ago": 30, "type": "replaced", "similarity": 0.2, "slot": 2},
+        {"days_ago": 30, "type": "replaced", "similarity": 0.2, "slot": 3},
+        {"days_ago": 30, "type": "replaced", "similarity": 0.2, "slot": 4},
+        {"days_ago": 30, "type": "replaced", "similarity": 0.2, "slot": 5}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 7}]
+    },
+    "cropped main photo": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 60, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 50, "type": "replaced", "similarity": 0.81, "slot": 0}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 1}]
+    },
+    "extra photos added, not after an approval": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 200, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 20, "type": "added", "slot": 5, "post_approval": false},
+        {"days_ago": 20, "type": "added", "slot": 6, "post_approval": false}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 3}]
+    },
+    "one override and one conflict, pictures untouched": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 100, "from_status": "pending", "to_status": "restricted"},
+        {"days_ago": 90, "from_status": "restricted", "to_status": "approved"},
+        {"days_ago": 80, "from_status": "approved", "to_status": "approved", "conflict": true}
+      ],
+      "changes": [],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 1}]
+    },
+    "restricted for paperwork, put right, one photo retaken": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 150, "from_status": "pending", "to_status": "approved"},
+        {"days_ago": 100, "from_status": "approved", "to_status": "restricted"},
+        {"days_ago": 95, "from_status": "restricted", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 60, "type": "replaced", "similarity": 0.6, "slot": 0}
+      ],
+      "history": [{"count": 1}, {"count": 2}, {"count": 1}, {"count": 1}]
+    },
+    "seasonal photo in slot two each quarter": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 330, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 270, "type": "replaced", "similarity": 0.25, "slot": 1},
+        {"days_ago": 180, "type": "replaced", "similarity": 0.25, "slot": 1},
+        {"days_ago": 90, "type": "replaced", "similarity": 0.25, "slot": 1}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 1}]
+    },
+    "same-day fix of a wrong upload": {
+      "want": "leave",
+      "transitions": [
+        {"days_ago": 20, "from_status": "pending", "to_status": "approved"}
+      ],
+      "changes": [
+        {"days_ago": 20, "type": "replaced", "similarity": 0.1, "slot": 2}
+      ],
+      "history": [{"count": 1}, {"count": 1}, {"count": 1}, {"count": 2}]
+    }
+  }
+}

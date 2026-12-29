@@ -1,0 +1,48 @@
+{
+  "SAMPLE-SWAPPED": {
+    "transitions": [
+      {"days_ago": 60, "from_status": "pending", "to_status": "approved"},
+      {"days_ago": 20, "from_status": "approved", "to_status": "restricted"}
+    ],
+    "changes": [
+      {"days_ago": 52, "type": "replaced", "similarity": 0.12, "slot": 0},
+      {"days_ago": 52, "type": "replaced", "similarity": 0.2, "slot": 1},
+      {"days_ago": 50, "type": "added", "slot": 4, "post_approval": true}
+    ],
+    "history": [{"count": 4}, {"count": 5}, {"count": 4}, {"count": 6}, {"count": 5}]
+  },
+  "SAMPLE-SHARPER-PHOTO": {
+    "transitions": [
+      {"days_ago": 90, "from_status": "pending", "to_status": "approved"}
+    ],
+    "changes": [
+      {"days_ago": 40, "type": "replaced", "similarity": 0.94, "slot": 2}
+    ],
+    "history": [{"count": 4}, {"count": 5}, {"count": 4}, {"count": 6}, {"count": 5}]
+  },
+  "SAMPLE-DISPUTED": {
+    "transitions": [
+      {"days_ago": 80, "from_status": "pending", "to_status": "approved"},
+      {"days_ago": 30, "from_status": "approved", "to_status": "approved", "conflict": true}
+    ],
+    "changes": [
+      {"days_ago": 70, "type": "replaced", "similarity": 0.12, "slot": 0}
+    ],
+    "history": [{"count": 4}, {"count": 5}, {"count": 4}, {"count": 6}, {"count": 5}]
+  },
+  "SAMPLE-MISTAKE-CORRECTED": {
+    "transitions": [
+      {"days_ago": 100, "from_status": "pending", "to_status": "restricted"},
+      {"days_ago": 95, "from_status": "restricted", "to_status": "approved"}
+    ],
+    "changes": [],
+    "history": [{"count": 2}, {"count": 2}, {"count": 3}, {"count": 2}]
+  },
+  "SAMPLE-NEVER-CHANGED": {
+    "transitions": [
+      {"days_ago": 200, "from_status": "pending", "to_status": "approved"}
+    ],
+    "changes": [],
+    "history": [{"count": 1}, {"count": 0}, {"count": 1}, {"count": 1}]
+  }
+}

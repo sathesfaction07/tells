@@ -1,4 +1,4 @@
-from evasion_detect.core.brief import generate_brief
+from evasion_detect.core.brief import brief_name, generate_brief
 
 
 class TestBrief:
@@ -60,3 +60,28 @@ class TestBrief:
         brief = generate_brief(result)
         assert "SKU-789" in brief
         assert "LOW" in brief
+
+    def test_an_id_cannot_choose_where_the_file_goes(self, tmp_path):
+        result = {"product_id": "../../a/b:c", "confidence": 0.0, "level": "LOW"}
+        generate_brief(result, output_path=tmp_path / "briefs")
+        assert len(list((tmp_path / "briefs").iterdir())) == 1
+        assert brief_name("a/b") != brief_name("a:b")
+
+    def test_what_could_not_be_read_comes_before_the_evidence(self):
+        result = {
+            "product_id": "X",
+            "confidence": 0.0,
+            "level": "INCOMPLETE",
+            "sources_failed": {"images": "the system answered 503"},
+        }
+        assert "- images: the system answered 503" in generate_brief(result)
+
+    def test_a_level_the_ai_changed_shows_both(self):
+        result = {
+            "product_id": "X",
+            "confidence": 50.0,
+            "level": "LOW",
+            "level_from_score": "MEDIUM",
+            "llm_reasoning": {"verdict": "LEGITIMATE", "reasoning": "r"},
+        }
+        assert "The score alone said MEDIUM. The AI moved it to LOW." in generate_brief(result)

@@ -1,12 +1,13 @@
 {
  "swapped after approval": {
-  "product_id": "swapped after approval",
-  "confidence": 81.54523809523809,
+  "product_id": "SAMPLE-SWAPPED",
+  "confidence": 89.0,
   "level": "HIGH",
+  "level_from_score": "HIGH",
   "signals": [
    {
     "source": "annotations",
-    "score": 100.0,
+    "score": 50.0,
     "count": 1,
     "summary": "1x approval reversal"
    },
@@ -18,53 +19,61 @@
    },
    {
     "source": "anomaly",
-    "score": 19.27142857142857,
-    "count": 5,
+    "score": 0.0,
+    "count": 0,
     "summary": "Normal variance (current: 5, baseline: ~4)"
    }
   ],
+  "timing": "pictures changed 8 days after approval, then the approval was taken back",
+  "timing_points": 25,
   "llm_reasoning": null,
   "analysis_window_days": 364,
   "sources_queried": 3,
-  "sources_responded": 3
+  "sources_responded": 3,
+  "sources_failed": {}
  },
  "a sharper photo": {
-  "product_id": "a sharper photo",
-  "confidence": 3.211904761904762,
+  "product_id": "SAMPLE-SHARPER-PHOTO",
+  "confidence": 0.0,
   "level": "LOW",
+  "level_from_score": "LOW",
   "signals": [
    {
     "source": "annotations",
-    "score": 0,
+    "score": 0.0,
     "count": 0,
     "summary": "No suspicious transitions"
    },
    {
     "source": "images",
-    "score": 0,
+    "score": 0.0,
     "count": 0,
     "summary": "No suspicious image swaps"
    },
    {
     "source": "anomaly",
-    "score": 19.27142857142857,
-    "count": 5,
+    "score": 0.0,
+    "count": 0,
     "summary": "Normal variance (current: 5, baseline: ~4)"
    }
   ],
+  "timing": "",
+  "timing_points": 0.0,
   "llm_reasoning": null,
   "analysis_window_days": 364,
   "sources_queried": 3,
-  "sources_responded": 3
+  "sources_responded": 3,
+  "sources_failed": {}
  },
  "two teams disagree": {
-  "product_id": "two teams disagree",
-  "confidence": 43.21190476190476,
+  "product_id": "SAMPLE-DISPUTED",
+  "confidence": 45.0,
   "level": "MEDIUM",
+  "level_from_score": "MEDIUM",
   "signals": [
    {
     "source": "annotations",
-    "score": 60.0,
+    "score": 30.0,
     "count": 1,
     "summary": "1x team conflict"
    },
@@ -76,14 +85,17 @@
    },
    {
     "source": "anomaly",
-    "score": 19.27142857142857,
-    "count": 5,
+    "score": 0.0,
+    "count": 0,
     "summary": "Normal variance (current: 5, baseline: ~4)"
    }
   ],
+  "timing": "pictures changed 10 days after approval",
+  "timing_points": 15,
   "llm_reasoning": null,
   "analysis_window_days": 364,
   "sources_queried": 3,
-  "sources_responded": 3
+  "sources_responded": 3,
+  "sources_failed": {}
  }
 }

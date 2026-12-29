@@ -20,11 +20,12 @@ assert.
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
 from evasion_detect.core.analyzer import EvasionAnalyzer
-from evasion_detect.core.scoring import THRESHOLDS, Signal, classify_confidence
+from evasion_detect.core.scoring import THRESHOLDS, WEIGHTS, Signal, classify_confidence
 
 
 class RecordingReasoner:
@@ -34,7 +35,7 @@ class RecordingReasoner:
         self.verdict = verdict
         self.calls: list[tuple[str, float]] = []
 
-    def reason(self, product_id: str, signals: list[Signal], confidence: float) -> dict | None:
+    def reason(self, product_id, signals, confidence, timeline=None) -> dict | None:
         self.calls.append((product_id, confidence))
         if self.verdict is None:
             return None
@@ -52,7 +53,7 @@ class StubSource:
     name = "annotations"
 
     def __init__(self, raw_score: float):
-        self.raw_score = raw_score
+        self.raw_score = raw_score / WEIGHTS["annotations"]  # so the total is the score asked for
 
     async def gather(self, product_id: str, cutoff) -> Signal:
         return Signal(
@@ -64,7 +65,7 @@ class StubSource:
 
 
 def analyse(raw_score: float, reasoner=None) -> dict:
-    analyzer = EvasionAnalyzer(llm_reasoning=False)
+    analyzer = EvasionAnalyzer(SimpleNamespace(kinds=()))
     analyzer.sources = [StubSource(raw_score)]
     analyzer.reasoner = reasoner
     return asyncio.run(analyzer.analyze("P-1"))
@@ -144,5 +145,5 @@ class TestTheBandBoundaries:
     def test_a_score_exactly_on_the_high_threshold_skips_the_reasoner(self):
         """The boundary decides whether an LLM is called, so it is pinned rather than assumed."""
         reasoner = RecordingReasoner()
-        analyse(THRESHOLDS["high"], reasoner)
+        assert analyse(THRESHOLDS["high"], reasoner)["level"] == "HIGH"
         assert reasoner.calls == []
