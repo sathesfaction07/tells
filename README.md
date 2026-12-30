@@ -1,14 +1,82 @@
 # Tells
 
-Tells looks for product listings that were changed after they were approved. It puts two separate records side by side, what reviewers decided and how the pictures changed, gives each listing a score, and writes a short report for the person who will look into it. It accuses nobody and changes nothing.
+**What changed after someone approved it?**
+
+A supplier's bank details are approved. Weeks later somebody changes the account number, and the next invoice is paid to a stranger. A contract is approved, and the version that comes back for signing says 30 days instead of 60. A shop approves a product, and the seller swaps the pictures.
+
+Each step looks innocent alone. Records are updated every day. Only the order gives it away: approved, then changed, then used. Changed bank details are one of the best-known kinds of payment fraud.
+
+Tells puts the steps in order and shows what was used without approval. It accuses nobody and changes nothing.
+
+| You have | Command |
+|:--|:--|
+| the history of suppliers, customers or prices | `tells records history.csv` |
+| the approved contract and the one to be signed | `tells contract approved.docx to-sign.docx` |
+| product listings with pictures | `tells --data histories.json` |
+
+```bash
+git clone https://github.com/sathesfaction07/tells && cd tells
+python -m venv .venv
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
+pip install -e .
+
+tells records examples/suppliers.csv
+tells contract examples/contract-approved.md examples/contract-to-sign.md
+tells --sample
+```
+
+Nothing leaves your computer. All examples are invented.
 
 ---
 
-## The Problem
+## Suppliers and other records
 
-A shop checks a listing and approves it. Later the seller swaps the pictures for something that would not have passed. Each step looks innocent alone: pictures get updated every day, and approvals are sometimes taken back. Only the order gives it away: approved, then swapped, then caught.
+```
+STOP   Nordlys Cleaning
+         paid on 11 Mar 2026, though the bank account had changed and nobody approved it: NO83 3000 1234 567 became NO12 9000 7654 321 on 10 Mar 2026, by Dee
+         bank account was changed back on 13 Mar 2026, after it had been used
+CHECK  Castle Catering
+         bank account changed and approved by the same person, Dee, on 1 Mar 2026
+CHECK  Delta Couriers
+         phone changed on 4 May 2026, after the approval on 6 Feb 2026, and not approved again: 555 0100 became 555 0199
+```
 
-That order is hard to see, because decisions and pictures are usually kept in different systems. Someone has to open both and compare dates by hand.
+Someone who looks at Nordlys today sees the right account. Only the history shows that one payment went somewhere else.
+
+There are no points here. Every line is a fact from the history.
+
+| Result | When |
+|:--|:--|
+| **STOP** | a changed value was used and nobody had approved it, or the approval had been withdrawn, or the payment went to another account than the one in the record |
+| **CHECK** | changed after approval and not used yet; approved by the person who made the change; an account that another supplier also has; a gap in the history; used and never approved |
+| **OK** | what is used is what was approved |
+
+The history is a CSV file with the columns `date`, `record` and `event`, and if you have them `field`, `old`, `new` and `who`. The events are `approved`, `changed` and `withdrawn`. Any other word, such as `paid`, counts as a use. If your payments name the account, put it in `field` and `new`, and it is compared with the record.
+
+## Contracts
+
+```
+Changed: a number, date or amount (3)
+  approved: Invoices are paid within [60] days.
+  now:      Invoices are paid within [30] days.
+  ...
+Changed: a word that can turn the meaning (1)
+  approved: [Either side] may end the contract with a notice of 3 months.
+  now:      [The provider] may end the contract with a notice of 3 months.
+
+Sentences removed (1)
+  approved: The customer may end it at once if the provider misses more than five days in a month.
+  ...
+6 differences. This is not the text that was approved.
+```
+
+It reads Word files, with their tables, footnotes, headers and tracked changes, and `.txt` and `.md` files. Every difference in the words is shown. Numbers and words like "not" come first because they are easy to read over. The order is not advice: a person has to read them all, and it doesn't know the law.
+
+---
+
+# Product listings
+
+This is where the project began: a shop checks a listing and approves it, and later the seller swaps the pictures for something that would not have passed. Decisions and pictures are usually kept in different systems. Tells puts the two side by side, gives each listing a score, and writes a short report for the person who will look into it.
 
 ---
 
@@ -51,16 +119,8 @@ The scores come from the real program: [run it yourself](docs/demo/run.py). The 
 
 ## Try It
 
-You need Python 3.11 or newer. This uses five invented listings, and nothing leaves your computer.
-
 ```bash
-git clone https://github.com/sathesfaction07/tells
-cd tells
-python -m venv .venv
-.venv/Scripts/activate        # on Mac and Linux: source .venv/bin/activate
-pip install -e .
-
-tells --sample
+tells --sample                              # five invented listings
 tells --sample --output results --brief     # also writes a report for each listing
 ```
 
@@ -147,10 +207,14 @@ Tells asks the open tab to fetch the data, so your sign-in is used and Tells nev
 
 ## Limits
 
+- **`records` believes the history.** A change that was never written down can only be noticed if the next entry doesn't fit, or if the payment names its account.
+- **An approval counts for the whole record.** If your system approves single fields, give each field its own record name.
+- **`contract` compares words.** It can't see a changed picture, a scanned page, or formatting such as text struck out by hand. PDF files are not read.
+- No real supplier list or contract was used. The rules were checked on 5,000 random histories against a second, simpler way to work out the same thing, and on 2,000 random edits of a contract, each of which was found.
 - **The AI option has not been run for real** in this project, and its judgement has not been measured. The tests use a stand-in.
 - **The Chrome option** was tried with real Chrome on a small test site with a sign-in, not on a real company system.
 - An honest rebrand can look the same as a swap. That is why a person decides.
-- It sees only pictures and decisions, not changes to the text or price.
+- For listings it sees only pictures and decisions, not changes to the text or price.
 - Changes without a date still count, but can't be placed in order.
 
 ---
@@ -163,7 +227,7 @@ pytest
 ruff check .
 ```
 
-121 tests. None needs the internet, Chrome or AWS.
+158 tests. None needs the internet, Chrome or AWS.
 
 ---
 

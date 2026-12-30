@@ -1,0 +1,29 @@
+date,record,event,field,old,new,who
+2026-01-12,Brightwater Paper,changed,bank account,,DE40 1001 0010 0012 3456 78,Ada
+2026-01-13,Brightwater Paper,approved,,,,Bo
+2026-02-02,Brightwater Paper,paid,,,,Cem
+2026-04-07,Brightwater Paper,changed,email,office@brightwater.example,accounts@brightwater-paper.example,Ada
+2026-04-09,Brightwater Paper,changed,bank account,DE40 1001 0010 0012 3456 78,LT60 1010 0123 4567 8901,Ada
+2026-04-15,Brightwater Paper,paid,,,,Cem
+2026-01-20,Nordlys Cleaning,changed,bank account,,NO83 3000 1234 567,Ada
+2026-01-21,Nordlys Cleaning,approved,,,,Bo
+2026-03-10,Nordlys Cleaning,changed,bank account,NO83 3000 1234 567,NO12 9000 7654 321,Dee
+2026-03-11,Nordlys Cleaning,paid,,,,Cem
+2026-03-13,Nordlys Cleaning,changed,bank account,NO12 9000 7654 321,NO83 3000 1234 567,Dee
+2026-02-01,Castle Catering,changed,bank account,,GB29 6016 1331 9268 19,Ada
+2026-02-02,Castle Catering,approved,,,,Bo
+2026-03-01,Castle Catering,changed,bank account,GB29 6016 1331 9268 19,GB82 1234 5698 7654 32,Dee
+2026-03-01,Castle Catering,approved,,,,Dee
+2026-03-20,Castle Catering,paid,,,,Cem
+2026-02-05,Delta Couriers,changed,bank account,,FR14 2004 1010 0505 0001,Ada
+2026-02-06,Delta Couriers,approved,,,,Bo
+2026-05-04,Delta Couriers,changed,phone,555 0100,555 0199,Ada
+2026-02-10,Elm Office Supply,changed,bank account,,NL91 0417 1643 00,Ada
+2026-02-11,Elm Office Supply,approved,,,,Bo
+2026-04-01,Elm Office Supply,changed,bank account,NL91 0417 1643 00,NL20 4005 0600 99,Ada
+2026-04-02,Elm Office Supply,approved,,,,Bo
+2026-04-20,Elm Office Supply,paid,,,,Cem
+2026-02-15,Fern Garden Care,changed,bank account,,AT61 1904 3002 3457,Ada
+2026-02-16,Fern Garden Care,approved,,,,Bo
+2026-03-15,Fern Garden Care,paid,,,,Cem
+2026-04-15,Fern Garden Care,paid,,,,Cem

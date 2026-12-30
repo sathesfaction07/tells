@@ -12,7 +12,9 @@ from rich.table import Table
 
 from .core.analyzer import EvasionAnalyzer
 from .core.brief import generate_brief
+from .core.contract import ADDED, REMOVED, compare, mark, read_text
 from .core.reasoning import LLMReasoner
+from .core.records import CHECK, OK, STOP, check_records, read_events
 from .core.scoring import INCOMPLETE
 from .sources.cdp import ChromeFetcher
 from .sources.histories import (
@@ -28,7 +30,82 @@ SAMPLES = Path(__file__).parent / "data" / "sample_histories.json"
 STYLES = {"HIGH": "bold red", "MEDIUM": "yellow", INCOMPLETE: "magenta", "LOW": "green"}
 
 
-@click.command()
+class ListingsByDefault(click.Group):
+    """`tells records` and `tells contract` are commands. Anything else is about listings."""
+
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        if not args or args[0] not in {*self.commands, "--help"}:
+            args = ["listings", *args]
+        return super().parse_args(ctx, args)
+
+
+@click.group(cls=ListingsByDefault)
+def main() -> None:
+    """What changed after someone approved it?"""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):  # Windows consoles can't print every character
+            stream.reconfigure(errors="replace")
+
+
+FILE = click.Path(exists=True, dir_okay=False, path_type=Path)
+
+
+@main.command()
+@click.argument("history", type=FILE)
+@click.option("--all", "show_all", is_flag=True, help="Also list the records that are fine.")
+def records(history: Path, show_all: bool) -> None:
+    """Suppliers, customers, prices: was a changed value used that nobody approved?
+
+    HISTORY is a CSV file: date, record, event (approved, changed, withdrawn, or a use such as
+    paid), and field, old, new, who. Exits 1 if there is something to stop or check.
+    """
+    try:
+        found = check_records(read_events(history))
+    except (OSError, ValueError) as e:
+        raise click.UsageError(str(e)) from e
+    for record in found:
+        if record.level != OK or show_all:
+            click.echo(f"{record.level:<6} {record.name}")
+            for finding in record.findings:
+                click.echo(f"         {finding.text}")
+            if not record.findings:
+                click.echo("         what is used is what was approved")
+    counts = [f"{sum(r.level == level for r in found)} {level}" for level in (STOP, CHECK, OK)]
+    click.echo(f"\n{len(found)} records: {', '.join(counts)}")
+    sys.exit(any(r.level != OK for r in found))
+
+
+@main.command()
+@click.argument("approved", type=FILE)
+@click.argument("signed", type=FILE)
+def contract(approved: Path, signed: Path) -> None:
+    """Is the contract to be signed the one that was approved?
+
+    Compares the words of two .docx, .txt or .md files. Exits 1 if they differ.
+    """
+    try:
+        before, after = read_text(approved), read_text(signed)
+    except (OSError, ValueError) as e:
+        raise click.UsageError(str(e)) from e
+    found = compare(before.parts, after.parts)
+    kind = ""
+    for difference in found:
+        if difference.kind != kind:
+            kind = difference.kind
+            count = sum(d.kind == kind for d in found)
+            title = f"Sentences {kind}" if kind in (ADDED, REMOVED) else f"Changed: {kind}"
+            click.echo(f"{title} ({count})")
+        old, new = mark(difference)
+        click.echo("".join(f"  {label} {text}\n" for label, text in
+                           (("approved:", old), ("now:     ", new)) if text))
+    for note in before.notes + after.notes:
+        click.echo(f"note: {note}")
+    click.echo(f"{len(found)} differences. This is not the text that was approved." if found
+               else f"No difference in the words of {len(before.parts)} sentences.")
+    sys.exit(bool(found))
+
+
+@main.command()
 @click.argument("products", required=False)
 @click.option("--sample", is_flag=True, help="Try it on the invented products that come with it.")
 @click.option("--data", type=click.Path(exists=True, dir_okay=False), help="Histories in a file.")
@@ -42,7 +119,7 @@ STYLES = {"HIGH": "bold red", "MEDIUM": "yellow", INCOMPLETE: "magenta", "LOW": 
 @click.option("--brief", is_flag=True, help="Also write one report for each product (--output).")
 @click.option("--llm", is_flag=True, help="Ask Claude on Amazon Bedrock about MEDIUM cases. Paid.")
 @click.option("--verbose", is_flag=True)
-def main(
+def listings(
     products: str | None,
     sample: bool,
     data: str | None,
@@ -57,14 +134,11 @@ def main(
     llm: bool,
     verbose: bool,
 ) -> None:
-    """Look for listings that were changed after they were approved.
+    """Look for product listings that were changed after they were approved.
 
     PRODUCTS is one product ID, a CSV file with a product_id column, or a text file with one ID on
     each line. It can be left out with --sample or --data to check every product there.
     """
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):  # Windows consoles can't print every character
-            stream.reconfigure(errors="replace")
     logging.basicConfig(level=logging.INFO if verbose else logging.ERROR)
     if brief and not output_dir:
         raise click.UsageError("--brief needs --output, the folder to write the reports to")

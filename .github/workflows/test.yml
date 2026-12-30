@@ -18,6 +18,14 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check src/ tests/
       - run: pytest tests/unit/ -v --cov=src --cov-report=xml --cov-fail-under=85
+      - name: What changed after someone approved it
+        run: |
+          ! tells records examples/suppliers.csv > records.txt
+          grep -q "6 records: 2 STOP, 2 CHECK, 2 OK" records.txt
+          ! tells contract examples/contract-approved.md examples/contract-to-sign.md > contract.txt
+          grep -q "6 differences" contract.txt
+          tells contract examples/contract-approved.md examples/contract-approved.md
+          tells --sample
 
   test-windows:
     # The Linux job runs the full suite plus this project's own checks. This job runs the
